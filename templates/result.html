@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Analysis Result | SOC Tool</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header class="header-result">
+            <div class="brand">SOC Analytics</div>
+            <a href="/" class="btn btn-outline">← Back to Dashboard</a>
+        </header>
+
+        <!-- Final Assessment -->
+        <div class="card assess-{{ data.risk_assessment.classification | lower }}">
+            <div class="assess-header">
+                <h3>Final Assessment: {{ data.risk_assessment.classification }}</h3>
+                <div class="score">Score: {{ data.risk_assessment.score }} / 100</div>
+            </div>
+            {% if data.risk_assessment.reasons %}
+            <ul class="reason-list">
+                {% for reason in data.risk_assessment.reasons %}
+                <li>{{ reason }}</li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        </div>
+
+        <!-- Remediation Steps -->
+        {% if data.risk_assessment.remediation_steps %}
+        <div class="card">
+            <h3>Recommended Remediation Steps</h3>
+            <ul class="reason-list">
+                {% for step in data.risk_assessment.remediation_steps %}
+                <li>{{ step }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+
+        <div class="grid-2">
+            <!-- Email Details -->
+            <div class="card">
+                <h3>Email Metadata</h3>
+                <table class="data-table">
+                    <tr><th>Subject</th><td>{{ data.metadata.subject }}</td></tr>
+                    <tr><th>From</th><td>{{ data.metadata.from }}</td></tr>
+                    <tr><th>To</th><td>{{ data.metadata.to }}</td></tr>
+                    <tr><th>Date</th><td>{{ data.metadata.date }}</td></tr>
+                </table>
+            </div>
+
+            <!-- Header Analysis -->
+            <div class="card">
+                <h3>Header Authentication</h3>
+                <table class="data-table">
+                    <tr>
+                        <th>SPF</th>
+                        <td class="status-{{ data.headers.authentication.spf | lower }}">{{ data.headers.authentication.spf }}</td>
+                    </tr>
+                    <tr>
+                        <th>DKIM</th>
+                        <td class="status-{{ data.headers.authentication.dkim | lower }}">{{ data.headers.authentication.dkim }}</td>
+                    </tr>
+                    <tr>
+                        <th>DMARC</th>
+                        <td class="status-{{ data.headers.authentication.dmarc | lower }}">{{ data.headers.authentication.dmarc }}</td>
+                    </tr>
+                </table>
+                {% if data.headers.spoofing.from_replyto_mismatch %}
+                <div class="alert alert-warning mt-1">Warning: From and Reply-To mismatch detected.</div>
+                {% endif %}
+                {% if data.headers.spoofing.domain_impersonation %}
+                <div class="alert alert-danger mt-1">Alert: Domain / Brand Impersonation detected in Sender name!</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Indicators of Compromise -->
+        <div class="card">
+            <h3>Extracted Indicators of Compromise</h3>
+            
+            <div class="ioc-section">
+                <h4>Domains ({{ data.iocs.domains|length }})</h4>
+                {% if data.iocs.domains %}
+                <div class="tags">
+                    {% for domain in data.iocs.domains %}
+                    <span class="tag">{{ domain }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">No domains found.</p>
+                {% endif %}
+            </div>
+
+            <div class="ioc-section">
+                <h4>IP Addresses ({{ data.iocs.ips|length }})</h4>
+                {% if data.iocs.ips %}
+                <div class="tags">
+                    {% for ip in data.iocs.ips %}
+                    <span class="tag">{{ ip }}</span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">No IPs found.</p>
+                {% endif %}
+            </div>
+
+            {% if data.iocs.suspicious_flags %}
+            <div class="alert alert-danger mt-1">
+                <strong>Suspicious URL Patterns:</strong>
+                <ul>
+                    {% for flag in data.iocs.suspicious_flags %}
+                    <li>{{ flag }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Threat Intelligence -->
+        <div class="card">
+            <h3>Threat Intelligence Analysis</h3>
+            <p class="subtitle">API lookups against AbuseIPDB and VirusTotal.</p>
+            <div class="ti-results">
+                {% for ip, intel in data.threat_intel.ips.items() %}
+                <div class="ti-item">
+                    <span class="ti-target">{{ ip }}</span>
+                    {% if intel.malicious %}
+                    <span class="badge badge-danger">Malicious</span>
+                    {% elif intel.suspicious %}
+                    <span class="badge badge-warning">Suspicious</span>
+                    {% else %}
+                    <span class="badge badge-safe">Clean</span>
+                    {% endif %}
+                    <span class="ti-source">{{ intel.source }}</span>
+                </div>
+                {% endfor %}
+
+                {% for domain, intel in data.threat_intel.domains.items() %}
+                <div class="ti-item">
+                    <span class="ti-target">{{ domain }}</span>
+                    {% if intel.malicious %}
+                    <span class="badge badge-danger">Malicious</span>
+                    {% elif intel.suspicious %}
+                    <span class="badge badge-warning">Suspicious</span>
+                    {% else %}
+                    <span class="badge badge-safe">Clean</span>
+                    {% endif %}
+                    <span class="ti-source">{{ intel.source }}</span>
+                </div>
+                {% endfor %}
+                
+                {% if not data.threat_intel.ips and not data.threat_intel.domains %}
+                <p class="text-muted">No intel records generated.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Action / Export -->
+        <div class="card">
+            <h3>Actions Export</h3>
+            <form action="/analyze" method="POST" style="display: flex; gap: 1rem;">
+                <!-- We pass raw text again to re-parse and just spit out file if needed, 
+                     or store in session in real app. This is just for aesthetic showing export buttons -->
+                <button type="submit" name="export" value="txt" class="btn btn-outline" disabled title="Temporarily disabled post-render">📝 Export TXT</button>
+                <button type="submit" name="export" value="json" class="btn btn-outline" disabled>⚙️ Export JSON</button>
+            </form>
+            <p class="text-muted" style="margin-top:0.5rem; font-size:0.8rem;">Export functionalities currently disabled directly from this render in simple version. Upload via API for raw JSON.</p>
+        </div>
+
+    </div>
+</body>
+</html>
